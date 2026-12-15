@@ -1,6 +1,7 @@
 package fzf
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,6 +119,41 @@ func TestReadFilesSymlinkAcrossRoots(t *testing.T) {
 		if files := walkFiles(t, tc.roots...); !slices.Equal(files, tc.want) {
 			t.Errorf("roots = %v, files = %v, want %v", tc.roots, files, tc.want)
 		}
+	}
+}
+
+// eofWithData returns its payload and io.EOF from the same Read.
+// io.Reader permits that, and some readers do it.
+type eofWithData struct {
+	data []byte
+	done bool
+}
+
+func (r *eofWithData) Read(p []byte) (int, error) {
+	if r.done {
+		return 0, io.EOF
+	}
+	r.done = true
+	n := copy(p, r.data)
+	return n, io.EOF
+}
+
+func TestFeedDoesNotRepeatTailOnCombinedEOF(t *testing.T) {
+	var got []string
+	reader := NewReader(func(s []byte) bool {
+		got = append(got, string(s))
+		return true
+	}, util.NewEventBox(), util.NewExecutor(""), false, false)
+
+	reader.feed(&eofWithData{data: []byte("hello\nworld")})
+	if len(got) != 2 || got[0] != "hello" || got[1] != "world" {
+		t.Fatalf("got %q, want [hello world]", got)
+	}
+
+	got = nil
+	reader.feed(&eofWithData{data: []byte("only")})
+	if len(got) != 1 || got[0] != "only" {
+		t.Fatalf("got %q, want [only]", got)
 	}
 }
 

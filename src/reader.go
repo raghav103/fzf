@@ -225,7 +225,9 @@ func (r *Reader) feed(src io.Reader) {
 		}
 
 		if err == io.EOF {
-			leftover = append(leftover, buf...)
+			// A Read may return the final bytes and io.EOF together.
+			// That tail is already in leftover: buf still points at it,
+			// so appending buf here would repeat the last item.
 			break
 		}
 
